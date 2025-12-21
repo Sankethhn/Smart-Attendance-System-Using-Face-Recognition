@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1">
+                <li class="breadcrumb-item"><a href="{{ url_for('teacher.dashboard') }}">Dashboard</a></li>
+                <li class="breadcrumb-item active" aria-current="page">Reports</li>
+            </ol>
+        </nav>
+        <h2 class="fw-bold"><i class="bi bi-file-earmark-bar-graph text-primary"></i> Attendance Reports</h2>
+    </div>
+</div>
+
+<div class="row mb-4">
+    <div class="col-md-12">
+        <div class="card">
+            <div class="card-body">
+                <form action="{{ url_for('teacher.report') }}" method="GET" class="row g-3 align-items-end">
+                    <div class="col-md-3">
+                        <label class="form-label">Class</label>
+                        <select name="class_name" class="form-select">
+                            <option value="">All Classes</option>
+                            {% for c in classes %}
+                            <option value="{{ c.name }} {{ c.section or '' }}">{{ c.name }} {{ c.section or '' }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Start Date</label>
+                        <input type="date" name="start_date" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">End Date</label>
+                        <input type="date" name="end_date" class="form-control">
+                    </div>
+                    <div class="col-md-3">
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-file-earmark-excel me-2"></i>Download Excel
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Placeholder for Charts (Future Implementation) -->
+<div class="row">
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">Attendance Trends (Last 7 Days)</div>
+            <div class="card-body d-flex justify-content-center align-items-center" style="min-height: 300px;">
+                <p class="text-muted">Chart visualization coming soon...</p>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6 mb-4">
+        <div class="card h-100">
+            <div class="card-header">Class-wise Performance</div>
+            <div class="card-body d-flex justify-content-center align-items-center" style="min-height: 300px;">
+                <p class="text-muted">Chart visualization coming soon...</p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

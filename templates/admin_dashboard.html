@@ -1,0 +1,557 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h2><i class="bi bi-speedometer2"></i> Admin Dashboard</h2>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<ul class="nav nav-tabs mb-4" id="adminTabs" role="tablist">
+    <li class="nav-item" role="presentation">
+        <button class="nav-link active" id="overview-tab" data-bs-toggle="tab" data-bs-target="#overview" type="button"
+            role="tab">
+            <i class="bi bi-grid-1x2"></i> Overview
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="students-tab" data-bs-toggle="tab" data-bs-target="#students" type="button"
+            role="tab">
+            <i class="bi bi-people"></i> Students
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="teachers-tab" data-bs-toggle="tab" data-bs-target="#teachers" type="button"
+            role="tab">
+            <i class="bi bi-person-badge"></i> Teachers
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="database-tab" data-bs-toggle="tab" data-bs-target="#database" type="button"
+            role="tab">
+            <i class="bi bi-database"></i> Database
+        </button>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="{{ url_for('admin.subjects_page') }}">
+            <i class="bi bi-book"></i> Subjects
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="{{ url_for('admin.timetable_page') }}">
+            <i class="bi bi-calendar3"></i> Timetable
+        </a>
+    </li>
+    <li class="nav-item" role="presentation">
+        <a class="nav-link" href="{{ url_for('admin.audit_logs') }}">
+            <i class="bi bi-journal-text"></i> Audit Logs
+        </a>
+    </li>
+</ul>
+
+<!-- Tab Content -->
+<div class="tab-content" id="adminTabsContent">
+
+    <!-- OVERVIEW TAB -->
+    <div class="tab-pane fade show active" id="overview" role="tabpanel">
+        <!-- Stats Cards -->
+        <div class="row mb-4">
+            <div class="col-md-3">
+                <div class="card text-white bg-primary mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Total Students</h5>
+                        <p class="card-text display-4">{{ stats.total_students }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-success mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Total Teachers</h5>
+                        <p class="card-text display-4">{{ stats.total_teachers }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-info mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Attendance Records</h5>
+                        <p class="card-text display-4">{{ stats.total_attendance }}</p>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-3">
+                <div class="card text-white bg-warning mb-3">
+                    <div class="card-body">
+                        <h5 class="card-title">Total Sessions</h5>
+                        <p class="card-text display-4">{{ stats.total_sessions }}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Enrollment Chart -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card">
+                    <div class="card-header">
+                        <i class="bi bi-graph-up"></i> Enrollment History (Last 7 Days)
+                    </div>
+                    <div class="card-body">
+                        <canvas id="enrollmentChart" height="100"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- STUDENTS TAB -->
+    <div class="tab-pane fade" id="students" role="tabpanel">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <div class="d-flex gap-2">
+                <a href="{{ url_for('admin.register_student') }}" class="btn btn-success">
+                    <i class="bi bi-person-plus"></i> Register New Student
+                </a>
+                <a href="{{ url_for('admin.export_students') }}" class="btn btn-outline-primary">
+                    <i class="bi bi-download"></i> Export CSV
+                </a>
+            </div>
+            <div class="input-group w-25">
+                <span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input type="text" class="form-control" id="studentSearch" placeholder="Search students...">
+            </div>
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-hover" id="studentsTable">
+                <thead>
+                    <tr>
+                        <th onclick="sortTable(0)">Roll Number <i class="bi bi-arrow-down-up text-muted small"></i></th>
+                        <th onclick="sortTable(1)">Name <i class="bi bi-arrow-down-up text-muted small"></i></th>
+                        <th onclick="sortTable(2)">Email <i class="bi bi-arrow-down-up text-muted small"></i></th>
+                        <th onclick="sortTable(3)">Class <i class="bi bi-arrow-down-up text-muted small"></i></th>
+                        <th>Enrollment Date</th>
+                        <th>Actions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for student in students %}
+                    <tr>
+                        <td>{{ student.roll_number }}</td>
+                        <td>{{ student.full_name }}</td>
+                        <td>{{ student.email }}</td>
+                        <td>{{ student.class_name or '-' }}</td>
+                        <td>{{ student.created_at.strftime('%Y-%m-%d') if student.created_at else 'N/A' }}</td>
+                        <td>
+                            <button class="btn btn-sm btn-primary" onclick="editStudent({{ student.id }})" title="Edit">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <a href="{{ url_for('admin.reenroll_student_page', id=student.id) }}"
+                                class="btn btn-sm btn-warning" title="Re-enroll Face">
+                                <i class="bi bi-person-bounding-box"></i>
+                            </a>
+                            <button class="btn btn-sm btn-danger" title="Delete"
+                                onclick="deleteStudent({{ student.id }}, '{{ student.full_name }}')">
+                                <i class="bi bi-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Pagination -->
+        {% if pagination.pages > 1 %}
+        <nav class="mt-3">
+            <ul class="pagination justify-content-center">
+                {% if pagination.has_prev %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('admin.dashboard', page=pagination.prev_num) }}#students">
+                        <i class="bi bi-chevron-left"></i>
+                    </a>
+                </li>
+                {% endif %}
+
+                {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+                {% if p %}
+                {% if p == pagination.page %}
+                <li class="page-item active"><span class="page-link">{{ p }}</span></li>
+                {% else %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('admin.dashboard', page=p) }}#students">{{ p }}</a>
+                </li>
+                {% endif %}
+                {% else %}
+                <li class="page-item disabled"><span class="page-link">...</span></li>
+                {% endif %}
+                {% endfor %}
+
+                {% if pagination.has_next %}
+                <li class="page-item">
+                    <a class="page-link" href="{{ url_for('admin.dashboard', page=pagination.next_num) }}#students">
+                        <i class="bi bi-chevron-right"></i>
+                    </a>
+                </li>
+                {% endif %}
+            </ul>
+        </nav>
+        <p class="text-center text-muted"><small>Showing {{ students|length }} of {{ pagination.total }}
+                students</small></p>
+        {% endif %}
+    </div>
+
+    <!-- TEACHERS TAB -->
+    <div class="tab-pane fade" id="teachers" role="tabpanel">
+        <div class="mb-3">
+            <button class="btn btn-success" data-bs-toggle="modal" data-bs-target="#addTeacherModal">
+                <i class="bi bi-person-plus"></i> Add Teacher
+            </button>
+        </div>
+
+        <table class="table table-hover">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Username</th>
+                    <th>Role</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for teacher in teachers %}
+                <tr>
+                    <td>{{ teacher.id }}</td>
+                    <td>{{ teacher.username }}</td>
+                    <td><span class="badge bg-info">Teacher</span></td>
+                    <td>
+                        <button class="btn btn-sm btn-warning"
+                            onclick="resetPassword({{ teacher.id }}, '{{ teacher.username }}')">
+                            <i class="bi bi-key"></i> Reset Password
+                        </button>
+                        <button class="btn btn-sm btn-danger"
+                            onclick="deleteTeacher({{ teacher.id }}, '{{ teacher.username }}')">
+                            <i class="bi bi-trash"></i> Delete
+                        </button>
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <!-- DATABASE TAB -->
+    <div class="tab-pane fade" id="database" role="tabpanel">
+        <div class="row">
+            <div class="col-md-6">
+                <div class="card mb-3">
+                    <div class="card-header bg-light">
+                        <i class="bi bi-hdd"></i> Database Backup
+                    </div>
+                    <div class="card-body">
+                        <p>Download a snapshot of the current database.</p>
+                        <a href="{{ url_for('admin.backup_db') }}" class="btn btn-primary">
+                            <i class="bi bi-download"></i> Download Backup
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card mb-3 border-danger">
+                    <div class="card-header bg-danger text-white">
+                        <i class="bi bi-trash"></i> Data Cleanup
+                    </div>
+                    <div class="card-body">
+                        <p>Delete attendance records older than:</p>
+                        <div class="input-group mb-3">
+                            <input type="number" class="form-control" id="cleanupDays" value="90">
+                            <span class="input-group-text">days</span>
+                            <button class="btn btn-outline-danger" onclick="cleanupDb()">Clean</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODALS -->
+
+<!-- Edit Student Modal -->
+<div class="modal fade" id="editStudentModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Edit Student</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="editStudentForm">
+                    <input type="hidden" id="edit_student_id">
+                    <div class="mb-3">
+                        <label class="form-label">Roll Number</label>
+                        <input type="text" class="form-control" id="edit_roll_number" disabled>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Full Name</label>
+                        <input type="text" class="form-control" id="edit_full_name" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email</label>
+                        <input type="email" class="form-control" id="edit_email" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Class</label>
+                        <input type="text" class="form-control" id="edit_class_name">
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="saveStudent()">Save Changes</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Teacher Modal -->
+<div class="modal fade" id="addTeacherModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Add New Teacher</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="addTeacherForm">
+                    <div class="mb-3">
+                        <label class="form-label">Username</label>
+                        <input type="text" class="form-control" id="new_teacher_username" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Password</label>
+                        <input type="password" class="form-control" id="new_teacher_password" required>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-success" onclick="addTeacher()">Add Teacher</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Reset Password Modal -->
+<div class="modal fade" id="resetPasswordModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Reset Password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="reset_teacher_id">
+                <p>Reset password for teacher: <strong id="reset_teacher_name"></strong></p>
+                <div class="mb-3">
+                    <label class="form-label">New Password</label>
+                    <input type="password" class="form-control" id="reset_new_password" required>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-warning" onclick="confirmResetPassword()">Reset Password</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+    // Initialize Chart
+    const ctx = document.getElementById('enrollmentChart').getContext('2d');
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels: {{ chart_data.labels | tojson }},
+        datasets: [{
+            label: 'New Enrollments',
+            data: {{ chart_data.data | tojson }},
+        borderColor: 'rgb(75, 192, 192)',
+        tension: 0.1,
+        fill: true,
+        backgroundColor: 'rgba(75, 192, 192, 0.2)'
+        }]
+    },
+        options: {
+        scales: {
+            y: {
+                beginAtZero: true,
+                ticks: { stepSize: 1 }
+            }
+        }
+    }
+});
+
+    // Student Search
+    document.getElementById('studentSearch').addEventListener('keyup', function () {
+        const searchText = this.value.toLowerCase();
+        const rows = document.querySelectorAll('#studentsTable tbody tr');
+
+        rows.forEach(row => {
+            const text = row.textContent.toLowerCase();
+            row.style.display = text.includes(searchText) ? '' : 'none';
+        });
+    });
+
+    // Sort Table
+    function sortTable(n) {
+        const table = document.getElementById("studentsTable");
+        let rows, switching, i, x, y, shouldSwitch, dir, switchcount = 0;
+        switching = true;
+        dir = "asc";
+
+        while (switching) {
+            switching = false;
+            rows = table.rows;
+            for (i = 1; i < (rows.length - 1); i++) {
+                shouldSwitch = false;
+                x = rows[i].getElementsByTagName("TD")[n];
+                y = rows[i + 1].getElementsByTagName("TD")[n];
+                if (dir == "asc") {
+                    if (x.innerHTML.toLowerCase() > y.innerHTML.toLowerCase()) {
+                        shouldSwitch = true;
+                        break;
+                    }
+                } else if (dir == "desc") {
+                    if (x.innerHTML.toLowerCase() < y.innerHTML.toLowerCase()) {
+                        shouldSwitch = true;
+                        break;
+                    }
+                }
+            }
+            if (shouldSwitch) {
+                rows[i].parentNode.insertBefore(rows[i + 1], rows[i]);
+                switching = true;
+                switchcount++;
+            } else {
+                if (switchcount == 0 && dir == "asc") {
+                    dir = "desc";
+                    switching = true;
+                }
+            }
+        }
+    }
+
+    // Student Management
+    async function editStudent(id) {
+        const response = await fetch(`/admin/student/${id}`);
+        const data = await response.json();
+
+        document.getElementById('edit_student_id').value = data.id;
+        document.getElementById('edit_roll_number').value = data.roll_number;
+        document.getElementById('edit_full_name').value = data.full_name;
+        document.getElementById('edit_email').value = data.email;
+        document.getElementById('edit_class_name').value = data.class_name || '';
+
+        new bootstrap.Modal(document.getElementById('editStudentModal')).show();
+    }
+
+    async function saveStudent() {
+        const id = document.getElementById('edit_student_id').value;
+        const data = {
+            full_name: document.getElementById('edit_full_name').value,
+            email: document.getElementById('edit_email').value,
+            class_name: document.getElementById('edit_class_name').value
+        };
+
+        const response = await fetch(`/admin/student/edit/${id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+        if (result.success) location.reload();
+        else alert(result.message);
+    }
+
+    async function deleteStudent(id, name) {
+        if (!confirm(`Are you sure you want to delete student ${name}? This will delete all their attendance records and cannot be undone.`)) return;
+
+        const response = await fetch(`/admin/student/delete/${id}`, { method: 'POST' });
+        const result = await response.json();
+        if (result.success) location.reload();
+        else alert(result.message);
+    }
+
+    // Teacher Management
+    async function addTeacher() {
+        const data = {
+            username: document.getElementById('new_teacher_username').value,
+            password: document.getElementById('new_teacher_password').value
+        };
+
+        const response = await fetch('/admin/teacher/add', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+        if (result.success) location.reload();
+        else alert(result.message);
+    }
+
+    async function deleteTeacher(id, username) {
+        if (!confirm(`Delete teacher ${username}?`)) return;
+
+        const response = await fetch(`/admin/teacher/delete/${id}`, { method: 'POST' });
+        const result = await response.json();
+        if (result.success) location.reload();
+        else alert(result.message);
+    }
+
+    function resetPassword(id, username) {
+        document.getElementById('reset_teacher_id').value = id;
+        document.getElementById('reset_teacher_name').textContent = username;
+        new bootstrap.Modal(document.getElementById('resetPasswordModal')).show();
+    }
+
+    async function confirmResetPassword() {
+        const id = document.getElementById('reset_teacher_id').value;
+        const password = document.getElementById('reset_new_password').value;
+
+        const response = await fetch(`/admin/teacher/reset_password/${id}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ new_password: password })
+        });
+
+        const result = await response.json();
+        if (result.success) {
+            alert('Password reset successfully');
+            location.reload();
+        } else alert(result.message);
+    }
+
+    // Database Management
+    async function cleanupDb() {
+        const days = document.getElementById('cleanupDays').value;
+        if (!confirm(`Delete attendance records older than ${days} days?`)) return;
+
+        const response = await fetch('/admin/db/cleanup', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ days: days })
+        });
+
+        const result = await response.json();
+        alert(result.message);
+    }
+</script>
+{% endblock %}

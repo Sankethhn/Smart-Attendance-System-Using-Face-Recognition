@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h2><i class="bi bi-person-plus-fill"></i> Register New Student</h2>
+        <p class="text-muted">Enroll a student and capture their face data for the attendance system.</p>
+    </div>
+</div>
+
+<div class="row">
+    <!-- Left Column: Camera Feed -->
+    <div class="col-md-7">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                <span><i class="bi bi-camera-video"></i> Live Camera</span>
+                <span class="badge bg-danger" id="cameraStatus">Offline</span>
+            </div>
+            <div class="card-body p-0 position-relative bg-black d-flex justify-content-center align-items-center"
+                style="min-height: 480px;">
+                <video id="video" autoplay playsinline style="width: 100%; height: 100%; object-fit: cover;"></video>
+                <canvas id="canvas" class="d-none"></canvas>
+
+                <!-- Face Guide Overlay -->
+                <div class="face-guide-overlay" style="
+                    position: absolute;
+                    top: 50%; left: 50%;
+                    transform: translate(-50%, -50%);
+                    width: 250px; height: 320px;
+                    border: 2px dashed rgba(255, 255, 255, 0.5);
+                    border-radius: 50%;
+                    pointer-events: none;
+                "></div>
+
+                <div id="camera-message" class="position-absolute bottom-0 w-100 text-center text-white p-2"
+                    style="background: rgba(0,0,0,0.5);">
+                    Position face within the oval
+                </div>
+            </div>
+            <div class="card-footer bg-white text-center">
+                <button type="button" class="btn btn-primary btn-lg" id="captureBtn">
+                    <i class="bi bi-camera-fill me-2"></i>Capture Photo
+                </button>
+                <button type="button" class="btn btn-outline-secondary btn-lg ms-2" id="toggleCameraBtn">
+                    <i class="bi bi-power me-2"></i>Start Camera
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Registration Form -->
+    <div class="col-md-5">
+        <div class="card shadow-sm h-100">
+            <div class="card-header bg-white">
+                <h5 class="mb-0">Student Details</h5>
+            </div>
+            <div class="card-body">
+                <form id="registerForm">
+                    <div class="mb-3">
+                        <label class="form-label">Roll Number</label>
+                        <input type="text" class="form-control" id="roll_number" required placeholder="e.g. 2023001">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Full Name</label>
+                        <input type="text" class="form-control" id="full_name" required placeholder="John Doe">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Email Address</label>
+                        <input type="email" class="form-control" id="email" required placeholder="john@example.com">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label d-flex justify-content-between">
+                            Captured Photos
+                            <span class="badge bg-secondary" id="photoCount">0</span>
+                        </label>
+                        <div id="capturedImages" class="d-flex flex-wrap gap-2 p-2 border rounded bg-light"
+                            style="min-height: 100px;">
+                            <div class="text-muted small w-100 text-center py-4" id="empty-msg">No photos captured yet
+                            </div>
+                        </div>
+                        <div class="form-text text-muted">Capture at least 1 clear photo (3-5 recommended).</div>
+                    </div>
+
+                    <div class="d-grid">
+                        <button type="submit" class="btn btn-success btn-lg">
+                            <i class="bi bi-check-circle-fill me-2"></i>Register Student
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const captureBtn = document.getElementById('captureBtn');
+    const toggleCameraBtn = document.getElementById('toggleCameraBtn');
+    const capturedImagesDiv = document.getElementById('capturedImages');
+    const registerForm = document.getElementById('registerForm');
+    const cameraStatus = document.getElementById('cameraStatus');
+    const emptyMsg = document.getElementById('empty-msg');
+    const photoCountBadge = document.getElementById('photoCount');
+
+    let capturedPhotos = [];
+    let stream = null;
+
+    // ============================================
+    // CAMERA SELECTION: Change this value to switch cameras
+    // Camera order varies by system. Check browser console for actual order.
+    // Try: 0, 1, 2... to find your preferred camera
+    // ============================================
+    const CAMERA_INDEX = 0;
+
+    // Start Camera
+    async function startCamera() {
+        try {
+            // Get list of cameras
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cameras = devices.filter(d => d.kind === 'videoinput');
+            console.log('Available cameras:', cameras.map((c, i) => `${i}: ${c.label}`));
+
+            // Select camera by index
+            const selectedCamera = cameras[CAMERA_INDEX];
+            if (!selectedCamera) {
+                console.warn(`Camera index ${CAMERA_INDEX} not found, using default`);
+            }
+
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    width: 640,
+                    height: 480,
+                    deviceId: selectedCamera?.deviceId ? { exact: selectedCamera.deviceId } : undefined
+                }
+            });
+            video.srcObject = stream;
+            cameraStatus.textContent = "Live";
+            cameraStatus.className = "badge bg-success";
+            toggleCameraBtn.innerHTML = '<i class="bi bi-stop-circle me-2"></i>Stop Camera';
+            toggleCameraBtn.classList.replace('btn-outline-secondary', 'btn-outline-danger');
+            toggleCameraBtn.onclick = stopCamera;
+            captureBtn.disabled = false;
+        } catch (err) {
+            console.error("Error accessing camera: ", err);
+            showToast("Could not access camera. Please check permissions.", "error");
+        }
+    }
+
+    // Stop Camera
+    function stopCamera() {
+        if (stream) {
+            stream.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+            stream = null;
+            cameraStatus.textContent = "Offline";
+            cameraStatus.className = "badge bg-danger";
+            toggleCameraBtn.innerHTML = '<i class="bi bi-power me-2"></i>Start Camera';
+            toggleCameraBtn.classList.replace('btn-outline-danger', 'btn-outline-secondary');
+            toggleCameraBtn.onclick = startCamera;
+            captureBtn.disabled = true;
+        }
+    }
+
+    // Initialize
+    toggleCameraBtn.onclick = startCamera;
+    captureBtn.disabled = true;
+
+    // Capture Photo
+    captureBtn.addEventListener('click', () => {
+        if (!stream) return;
+
+        // Visual feedback
+        video.style.opacity = "0.5";
+        setTimeout(() => video.style.opacity = "1", 100);
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const dataUrl = canvas.toDataURL('image/jpeg');
+
+        capturedPhotos.push(dataUrl);
+        updatePhotoGallery();
+        showToast("Photo captured!", "success");
+    });
+
+    function updatePhotoGallery() {
+        capturedImagesDiv.innerHTML = '';
+        photoCountBadge.textContent = capturedPhotos.length;
+
+        if (capturedPhotos.length === 0) {
+            capturedImagesDiv.appendChild(emptyMsg);
+            return;
+        }
+
+        capturedPhotos.forEach((photo, index) => {
+            const container = document.createElement('div');
+            container.className = 'position-relative';
+
+            const img = document.createElement('img');
+            img.src = photo;
+            img.className = 'img-thumbnail';
+            img.style.width = '80px';
+            img.style.height = '80px';
+            img.style.objectFit = 'cover';
+
+            const removeBtn = document.createElement('button');
+            removeBtn.className = 'btn btn-danger btn-sm position-absolute top-0 end-0 p-0 rounded-circle d-flex justify-content-center align-items-center';
+            removeBtn.style.width = '20px';
+            removeBtn.style.height = '20px';
+            removeBtn.style.transform = 'translate(30%, -30%)';
+            removeBtn.innerHTML = '&times;';
+            removeBtn.onclick = () => {
+                capturedPhotos.splice(index, 1);
+                updatePhotoGallery();
+            };
+
+            container.appendChild(img);
+            container.appendChild(removeBtn);
+            capturedImagesDiv.appendChild(container);
+        });
+    }
+
+    // Form Submit
+    registerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        if (capturedPhotos.length < 1) {
+            showToast("Please capture at least one photo.", "warning");
+            return;
+        }
+
+        showLoader();
+
+        const data = {
+            roll_number: document.getElementById('roll_number').value,
+            full_name: document.getElementById('full_name').value,
+            email: document.getElementById('email').value,
+            images: capturedPhotos
+        };
+
+        try {
+            const response = await fetch("{{ url_for('admin.register_student') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                showToast(result.message, "success");
+                setTimeout(() => {
+                    window.location.href = "{{ url_for('admin.dashboard') }}";
+                }, 1500);
+            } else {
+                showToast(result.message, "error");
+            }
+        } catch (err) {
+            showToast("An error occurred during registration.", "error");
+            console.error(err);
+        } finally {
+            hideLoader();
+        }
+    });
+</script>
+{% endblock %}

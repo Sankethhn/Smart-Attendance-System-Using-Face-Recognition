@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+*.log
+
+# Database
+*.db
+instance/
+
+#OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# User Exclusions
+.git_history_backup/
+logs/
+ml_models/
+uploads/
+ML_PIPELINE_DOCUMENTATION.md
+step.txt
+
+# Previous Ignore Rules
+step/
+ML_PIPELINE_DOCUMENTATION/

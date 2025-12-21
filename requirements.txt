@@ -1,0 +1,34 @@
+# Core Flask
+Flask>=3.0.0
+Flask-SQLAlchemy>=3.1.1
+Flask-Login>=0.6.3
+
+# Security
+Flask-WTF>=1.2.1
+Flask-Limiter>=3.5.0
+
+# Caching
+Flask-Caching>=2.1.0
+
+# Logging
+structlog>=23.2.0
+
+# Data & Reporting
+pandas>=2.1.0
+openpyxl>=3.1.2
+werkzeug>=3.0.0
+
+# Face Recognition
+deepface>=0.0.79
+opencv-python>=4.8.0
+opencv-contrib-python>=4.8.0
+numpy>=1.24.0
+
+# ONNX Runtime
+onnx>=1.15.0
+onnxruntime>=1.16.0
+tf2onnx>=1.15.0
+tf-keras>=2.15.0
+
+# Vector Search
+faiss-cpu>=1.7.4

@@ -1,0 +1,484 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row mb-4">
+    <div class="col-md-12">
+        <h2 class="fw-bold"><i class="bi bi-mortarboard-fill text-primary"></i> Student Dashboard</h2>
+        <p class="text-muted">Welcome back, {{ student.full_name }}!</p>
+    </div>
+</div>
+
+<!-- Summary Cards -->
+<div class="row mb-4">
+    <div class="col-md-4">
+        <div class="card stats-card">
+            <div class="card-body d-flex align-items-center">
+                <div class="icon me-3"><i class="bi bi-pie-chart-fill"></i></div>
+                <div>
+                    <div class="value">{{ stats.overall_percentage }}%</div>
+                    <div class="label">Overall Attendance</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stats-card" style="border-left-color: var(--success-color);">
+            <div class="card-body d-flex align-items-center">
+                <div class="icon me-3" style="color: var(--success-color);"><i class="bi bi-calendar-check-fill"></i>
+                </div>
+                <div>
+                    <div class="value">{{ stats.month_percentage }}%</div>
+                    <div class="label">This Month</div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card stats-card" style="border-left-color: var(--danger-color);">
+            <div class="card-body d-flex align-items-center">
+                <div class="icon me-3" style="color: var(--danger-color);"><i class="bi bi-x-circle-fill"></i></div>
+                <div>
+                    <div class="value">{{ stats.absent }}</div>
+                    <div class="label">Sessions Missed</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Navigation Tabs -->
+<div class="card shadow-sm">
+    <div class="card-header">
+        <ul class="nav nav-tabs card-header-tabs" id="studentTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="overview-tab" data-bs-toggle="tab" data-bs-target="#overview"
+                    type="button" role="tab">
+                    <i class="bi bi-grid-1x2 me-2"></i>Overview
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="schedule-tab" data-bs-toggle="tab" data-bs-target="#schedule" type="button"
+                    role="tab">
+                    <i class="bi bi-calendar-week me-2"></i>Schedule
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="calendar-tab" data-bs-toggle="tab" data-bs-target="#calendar" type="button"
+                    role="tab">
+                    <i class="bi bi-calendar3 me-2"></i>Calendar
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="history-tab" data-bs-toggle="tab" data-bs-target="#history" type="button"
+                    role="tab">
+                    <i class="bi bi-clock-history me-2"></i>History
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link" id="profile-tab" data-bs-toggle="tab" data-bs-target="#profile" type="button"
+                    role="tab">
+                    <i class="bi bi-person-circle me-2"></i>Profile
+                </button>
+            </li>
+        </ul>
+    </div>
+    <div class="card-body">
+        <div class="tab-content" id="studentTabsContent">
+
+            <!-- OVERVIEW TAB -->
+            <div class="tab-pane fade show active" id="overview" role="tabpanel">
+                <div class="row">
+                    <div class="col-md-8 mb-4">
+                        <h5 class="card-title mb-3">Attendance Trend (Last 7 Days)</h5>
+                        <div style="height: 300px;">
+                            <canvas id="trendChart"></canvas>
+                        </div>
+                    </div>
+                    <div class="col-md-4 mb-4">
+                        <h5 class="card-title mb-3">Subject Breakdown</h5>
+                        <div style="height: 300px;">
+                            <canvas id="subjectChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+                <div class="row mt-3">
+                    <div class="col-md-12 text-center">
+                        <div class="card bg-light border-0">
+                            <div class="card-body">
+                                <h5 class="card-title"><i class="bi bi-award-fill text-warning me-2"></i>Completion
+                                    Certificate</h5>
+                                <p class="card-text">Maintain 75% attendance to be eligible for the course completion
+                                    certificate.</p>
+                                {% if stats.overall_percentage >= 75 %}
+                                <button class="btn btn-success" onclick="downloadCertificate()">
+                                    <i class="bi bi-download me-2"></i>Download Certificate
+                                </button>
+                                {% else %}
+                                <button class="btn btn-secondary" disabled>
+                                    <i class="bi bi-lock-fill me-2"></i>Locked ({{ stats.overall_percentage }}% / 75%)
+                                </button>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SCHEDULE TAB -->
+            <div class="tab-pane fade" id="schedule" role="tabpanel">
+                <div class="row">
+                    <!-- Today's Schedule -->
+                    <div class="col-md-6 mb-4">
+                        <h5 class="mb-3"><i class="bi bi-calendar-day text-primary me-2"></i>Today ({{ today_name }})
+                        </h5>
+                        {% if today_schedule %}
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Subject</th>
+                                        <th>Type</th>
+                                        <th>Room</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in today_schedule %}
+                                    <tr>
+                                        <td>
+                                            {{ item.entry.time_slot.start_time.strftime('%I:%M %p') }} -
+                                            {{ item.merged_end_time.strftime('%I:%M %p') }}
+                                        </td>
+                                        <td>
+                                            <strong>{{ item.entry.subject.short_name }}</strong>
+                                            <small class="text-muted d-block">{{ item.entry.teacher.username }}</small>
+                                        </td>
+                                        <td>
+                                            {% if item.is_lab %}
+                                            <span class="badge bg-warning text-dark">Lab (2hr)</span>
+                                            {% else %}
+                                            <span class="badge bg-info">Theory</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ item.entry.room_number or 'TBA' }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light text-center">
+                            <i class="bi bi-emoji-smile fs-1 text-muted"></i>
+                            <p class="mb-0 mt-2">No classes scheduled for today!</p>
+                        </div>
+                        {% endif %}
+                    </div>
+
+                    <!-- Tomorrow's Schedule -->
+                    <div class="col-md-6 mb-4">
+                        <h5 class="mb-3"><i class="bi bi-calendar-plus text-success me-2"></i>Tomorrow ({{ tomorrow_name
+                            }})</h5>
+                        {% if tomorrow_schedule %}
+                        <div class="table-responsive">
+                            <table class="table table-hover align-middle mb-0">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Time</th>
+                                        <th>Subject</th>
+                                        <th>Type</th>
+                                        <th>Room</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for item in tomorrow_schedule %}
+                                    <tr>
+                                        <td>
+                                            {{ item.entry.time_slot.start_time.strftime('%I:%M %p') }} -
+                                            {{ item.merged_end_time.strftime('%I:%M %p') }}
+                                        </td>
+                                        <td>
+                                            <strong>{{ item.entry.subject.short_name }}</strong>
+                                            <small class="text-muted d-block">{{ item.entry.teacher.username }}</small>
+                                        </td>
+                                        <td>
+                                            {% if item.is_lab %}
+                                            <span class="badge bg-warning text-dark">Lab (2hr)</span>
+                                            {% else %}
+                                            <span class="badge bg-info">Theory</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ item.entry.room_number or 'TBA' }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% else %}
+                        <div class="alert alert-light text-center">
+                            <i class="bi bi-emoji-smile fs-1 text-muted"></i>
+                            <p class="mb-0 mt-2">No classes scheduled for tomorrow!</p>
+                        </div>
+                        {% endif %}
+                    </div>
+                </div>
+
+                <!-- Preparation Tips -->
+                <div class="card bg-light border-0 mt-2">
+                    <div class="card-body">
+                        <h6><i class="bi bi-lightbulb text-warning me-2"></i>Preparation Tips</h6>
+                        <ul class="mb-0 small">
+                            <li>Review previous class notes before lectures</li>
+                            <li>Complete lab manuals before practical sessions</li>
+                            <li>Bring necessary materials and ID card</li>
+                        </ul>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CALENDAR TAB -->
+            <div class="tab-pane fade" id="calendar" role="tabpanel">
+                <div id="attendanceCalendar"></div>
+            </div>
+
+            <!-- HISTORY TAB -->
+            <div class="tab-pane fade" id="history" role="tabpanel">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="mb-0">Recent Activity</h5>
+                    <a href="{{ url_for('student.export_csv') }}" class="btn btn-outline-success btn-sm">
+                        <i class="bi bi-file-earmark-spreadsheet me-2"></i>Export CSV
+                    </a>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Date</th>
+                                <th>Time</th>
+                                <th>Subject</th>
+                                <th>Status</th>
+                                <th>Method</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in attendance_records %}
+                            <tr>
+                                <td>{{ record.timestamp.strftime('%Y-%m-%d') }}</td>
+                                <td>{{ record.timestamp.strftime('%H:%M') }}</td>
+                                <td>{{ record.session.subject }}</td>
+                                <td>
+                                    {% if record.status == 'Present' %}
+                                    <span class="badge bg-success">Present</span>
+                                    {% else %}
+                                    <span class="badge bg-danger">Absent</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if record.marked_by_face_recognition %}
+                                    <span class="badge bg-info text-dark"><i class="bi bi-camera me-1"></i>Face
+                                        ID</span>
+                                    {% else %}
+                                    <span class="badge bg-secondary"><i class="bi bi-pencil me-1"></i>Manual</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% else %}
+                            <tr>
+                                <td colspan="5" class="text-center py-4 text-muted">No attendance records found.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- PROFILE TAB -->
+            <div class="tab-pane fade" id="profile" role="tabpanel">
+                <div class="row">
+                    <div class="col-md-6 mb-4">
+                        <h5 class="mb-3">Personal Information</h5>
+                        <form id="profileForm">
+                            <div class="mb-3">
+                                <label class="form-label">Roll Number</label>
+                                <input type="text" class="form-control" value="{{ student.roll_number }}" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Full Name</label>
+                                <input type="text" class="form-control" value="{{ student.full_name }}" disabled>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label">Email Address</label>
+                                <input type="email" class="form-control" id="profile_email" value="{{ student.email }}">
+                            </div>
+                            <button type="button" class="btn btn-primary" onclick="updateProfile()">
+                                <i class="bi bi-save me-2"></i>Save Changes
+                            </button>
+                        </form>
+                    </div>
+                    <div class="col-md-6">
+                        <h5 class="mb-3">Security</h5>
+                        <div class="card border-warning">
+                            <div class="card-body">
+                                <h6 class="card-title text-warning"><i class="bi bi-shield-lock me-2"></i>Change
+                                    Password</h6>
+                                <form id="passwordForm">
+                                    <div class="mb-3">
+                                        <label class="form-label">Current Password</label>
+                                        <input type="password" class="form-control" id="current_password" required>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label">New Password</label>
+                                        <input type="password" class="form-control" id="new_password" required>
+                                    </div>
+                                    <button type="button" class="btn btn-warning text-dark" onclick="changePassword()">
+                                        Update Password
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+    {% endblock %}
+
+    {% block scripts %}
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- FullCalendar -->
+    <script src='https://cdn.jsdelivr.net/npm/fullcalendar@6.1.8/index.global.min.js'></script>
+
+    <!-- Data Injection -->
+    <script id="dashboard-stats" type="application/json">
+    {{ stats | tojson }}
+</script>
+
+    <script>
+        // Parse injected data
+        const statsData = JSON.parse(document.getElementById('dashboard-stats').textContent);
+
+        // Initialize Charts
+        const trendCtx = document.getElementById('trendChart').getContext('2d');
+        new Chart(trendCtx, {
+            type: 'line',
+            data: {
+                labels: statsData.trend_labels,
+                datasets: [{
+                    label: 'Classes Attended',
+                    data: statsData.trend_data,
+                    borderColor: '#4361ee',
+                    tension: 0.3,
+                    fill: true,
+                    backgroundColor: 'rgba(67, 97, 238, 0.1)'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                scales: {
+                    y: { beginAtZero: true, ticks: { stepSize: 1 } }
+                },
+                plugins: { legend: { display: false } }
+            }
+        });
+
+        const subjectCtx = document.getElementById('subjectChart').getContext('2d');
+        new Chart(subjectCtx, {
+            type: 'doughnut',
+            data: {
+                labels: statsData.subject_labels,
+                datasets: [{
+                    data: statsData.subject_data,
+                    backgroundColor: [
+                        '#4361ee', '#3f37c9', '#4895ef', '#4cc9f0', '#f72585'
+                    ]
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { position: 'bottom' } }
+            }
+        });
+
+        // Initialize Calendar
+        document.addEventListener('DOMContentLoaded', function () {
+            var calendarEl = document.getElementById('attendanceCalendar');
+            var calendar = new FullCalendar.Calendar(calendarEl, {
+                initialView: 'dayGridMonth',
+                headerToolbar: {
+                    left: 'prev,next today',
+                    center: 'title',
+                    right: 'dayGridMonth,listWeek'
+                },
+                events: '/student/api/calendar_events',
+                height: 500,
+                themeSystem: 'bootstrap5'
+            });
+
+            // Render calendar when tab is shown to fix sizing issues
+            var calendarTab = document.getElementById('calendar-tab');
+            calendarTab.addEventListener('shown.bs.tab', function (e) {
+                calendar.render();
+            });
+        });
+
+        // Profile Management
+        async function updateProfile() {
+            const email = document.getElementById('profile_email').value;
+            showLoader();
+            try {
+                const response = await fetch('/student/profile/update', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: email })
+                });
+                const result = await response.json();
+                showToast(result.message, result.success ? 'success' : 'error');
+            } catch (e) {
+                showToast('Error updating profile', 'error');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        async function changePassword() {
+            const current = document.getElementById('current_password').value;
+            const new_pass = document.getElementById('new_password').value;
+
+            if (!current || !new_pass) {
+                showToast('Please fill in all fields', 'warning');
+                return;
+            }
+
+            showLoader();
+            try {
+                const response = await fetch('/student/profile/change_password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        current_password: current,
+                        new_password: new_pass
+                    })
+                });
+
+                const result = await response.json();
+                if (result.success) {
+                    showToast('Password changed successfully', 'success');
+                    document.getElementById('passwordForm').reset();
+                } else {
+                    showToast(result.message, 'error');
+                }
+            } catch (e) {
+                showToast('Error changing password', 'error');
+            } finally {
+                hideLoader();
+            }
+        }
+
+        function downloadCertificate() {
+            showToast('Certificate generation is coming soon!', 'info');
+        }
+    </script>
+    {% endblock %}

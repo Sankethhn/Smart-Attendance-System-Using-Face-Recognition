@@ -1,0 +1,558 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Session Header -->
+    <div class="row mb-3">
+        <div class="col-md-12 d-flex justify-content-between align-items-center bg-light p-3 rounded shadow-sm">
+            <div>
+                <h4 class="mb-0">{{ session.class_name }} - {{ session.subject }}</h4>
+                <small class="text-muted">Started: {{ session.start_time.strftime('%I:%M %p') }}</small>
+            </div>
+            <div class="d-flex align-items-center gap-3">
+                <div class="fs-4 fw-bold text-primary" id="sessionTimer">00:00</div>
+                <div class="btn-group">
+                    <button class="btn btn-outline-warning" id="pauseBtn" onclick="togglePause()">
+                        <i class="bi bi-pause-circle"></i> Pause
+                    </button>
+                    <button class="btn btn-danger" onclick="endSession()">
+                        <i class="bi bi-stop-circle"></i> End Session
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <!-- Left Column: Camera Feed -->
+        <div class="col-md-7">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-dark text-white d-flex justify-content-between align-items-center">
+                    <span><i class="bi bi-camera-video"></i> Live Scanner</span>
+                    <div class="form-check form-switch">
+                        <input class="form-check-input" type="checkbox" id="autoScanToggle" checked>
+                        <label class="form-check-label text-white" for="autoScanToggle">Auto-Scan</label>
+                    </div>
+                </div>
+                <div class="card-body p-0 position-relative bg-black d-flex justify-content-center align-items-center"
+                    style="min-height: 480px;">
+                    <video id="video" autoplay playsinline
+                        style="width: 100%; height: 100%; object-fit: cover;"></video>
+                    <canvas id="canvas" class="d-none"></canvas>
+
+                    <!-- Visual Feedback Overlay -->
+                    <div id="scanOverlay"
+                        class="position-absolute top-0 start-0 w-100 h-100 d-flex justify-content-center align-items-center pointer-events-none"
+                        style="border: 5px solid transparent; transition: border-color 0.3s;">
+                        <div id="scanStatus" class="badge bg-dark opacity-75 fs-5" style="display: none;">Scanning...
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <small class="text-muted">Status: <span id="connectionStatus"
+                                class="text-success">Ready</span></small>
+                        <div class="btn-group">
+                            <button class="btn btn-warning" id="reviewBtn" onclick="openReviewModal()">
+                                <i class="bi bi-exclamation-triangle"></i> Review
+                                <span class="badge bg-dark" id="reviewBadge" style="display: none;">0</span>
+                            </button>
+                            <button class="btn btn-primary" id="manualScanBtn" onclick="captureAndScanBatch()">
+                                <i class="bi bi-camera"></i> Scan
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column: Live Attendance List -->
+        <div class="col-md-5">
+            <div class="card shadow-sm h-100">
+                <div class="card-header bg-white d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Attendance List</h5>
+                    <span class="badge bg-primary" id="presentCount">0 Present</span>
+                </div>
+                <div class="card-body p-0">
+                    <!-- Batch Controls -->
+                    <div class="p-2 border-bottom bg-light d-flex gap-2">
+                        <button class="btn btn-sm btn-outline-success flex-grow-1" onclick="markAll('Present')">Mark All
+                            Present</button>
+                        <button class="btn btn-sm btn-outline-danger flex-grow-1" onclick="markAll('Absent')">Mark All
+                            Absent</button>
+                    </div>
+
+                    <!-- Student List -->
+                    <div class="list-group list-group-flush overflow-auto" style="height: 400px;" id="studentList">
+                        {% for student in students %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center student-item"
+                            id="student-{{ student.id }}" data-id="{{ student.id }}">
+                            <div class="d-flex align-items-center">
+                                <div class="avatar-circle bg-secondary text-white me-2 rounded-circle d-flex justify-content-center align-items-center"
+                                    style="width: 32px; height: 32px;">
+                                    {{ student.full_name[0] }}
+                                </div>
+                                <div>
+                                    <div class="fw-bold">{{ student.full_name }}</div>
+                                    <small class="text-muted">{{ student.roll_number }}</small>
+                                </div>
+                            </div>
+                            <div class="btn-group" role="group">
+                                <input type="radio" class="btn-check attendance-radio" name="status-{{ student.id }}"
+                                    id="p-{{ student.id }}" autocomplete="off" {% if
+                                    attendance_map.get(student.id)=='Present' %}checked{% endif %}
+                                    data-student-id="{{ student.id }}" data-status="Present">
+                                <label class="btn btn-outline-success btn-sm" for="p-{{ student.id }}">P</label>
+
+                                <input type="radio" class="btn-check attendance-radio" name="status-{{ student.id }}"
+                                    id="a-{{ student.id }}" autocomplete="off" {% if
+                                    attendance_map.get(student.id)!='Present' %}checked{% endif %}
+                                    data-student-id="{{ student.id }}" data-status="Absent">
+                                <label class="btn btn-outline-danger btn-sm" for="a-{{ student.id }}">A</label>
+                            </div>
+                        </div>
+                        {% else %}
+                        <div class="p-3 text-center text-muted">No students found for this class.</div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Toast Notification -->
+<div class="position-fixed bottom-0 end-0 p-3" style="z-index: 11">
+    <div id="scanToast" class="toast align-items-center text-white bg-success border-0" role="alert"
+        aria-live="assertive" aria-atomic="true">
+        <div class="d-flex">
+            <div class="toast-body" id="toastMessage">
+                Student marked present!
+            </div>
+            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"
+                aria-label="Close"></button>
+        </div>
+    </div>
+</div>
+
+<!-- Review Pending Modal -->
+<div class="modal fade" id="reviewModal" tabindex="-1" aria-labelledby="reviewModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header bg-warning">
+                <h5 class="modal-title" id="reviewModalLabel">
+                    <i class="bi bi-exclamation-triangle"></i> Review Pending
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-3">These students were detected with medium confidence. Please verify:</p>
+                <div id="reviewList" class="list-group"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const sessionId = "{{ session.id }}";
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const scanOverlay = document.getElementById('scanOverlay');
+    const scanStatus = document.getElementById('scanStatus');
+    const autoScanToggle = document.getElementById('autoScanToggle');
+    const connectionStatus = document.getElementById('connectionStatus');
+
+    let isScanning = false;
+    let scanInterval = null;
+    let isPaused = false;
+    let stream = null;
+
+    // Review pending queue (medium confidence matches)
+    let reviewQueue = [];
+
+    // Camera Setup
+    // ============================================
+    // CAMERA SELECTION: Change this value to switch cameras
+    // Camera order varies by system. Check browser console for actual order.
+    // Try: 0, 1, 2... to find your preferred camera
+    // ============================================
+    const CAMERA_INDEX = 0;
+
+    async function startCamera() {
+        try {
+            // Get list of cameras
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const cameras = devices.filter(d => d.kind === 'videoinput');
+            console.log('Available cameras:', cameras.map((c, i) => `${i}: ${c.label}`));
+
+            // Select camera by index
+            const selectedCamera = cameras[CAMERA_INDEX];
+            if (!selectedCamera) {
+                console.warn(`Camera index ${CAMERA_INDEX} not found, using default`);
+            }
+
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: {
+                    width: 640,
+                    height: 480,
+                    deviceId: selectedCamera?.deviceId ? { exact: selectedCamera.deviceId } : undefined
+                }
+            });
+            video.srcObject = stream;
+            startAutoScan();
+        } catch (err) {
+            console.error("Camera error:", err);
+            connectionStatus.textContent = "Camera Error";
+            connectionStatus.className = "text-danger";
+            showToast("Could not access camera", "bg-danger");
+        }
+    }
+
+    // Auto Scan Logic - 6 second interval for multi-face processing
+    function startAutoScan() {
+        if (scanInterval) clearInterval(scanInterval);
+        scanInterval = setInterval(() => {
+            if (autoScanToggle.checked && !isScanning && !isPaused) {
+                captureAndScanBatch(true);
+            }
+        }, 6000); // 6 seconds for multi-face processing
+    }
+
+    // Multi-Face Batch Scan
+    async function captureAndScanBatch(isAuto = false) {
+        if (!stream || isPaused) return;
+
+        isScanning = true;
+        if (!isAuto) showToast("Scanning for faces...", "bg-primary");
+
+        // Visual feedback
+        scanOverlay.style.borderColor = "rgba(67, 97, 238, 0.5)";
+        scanStatus.textContent = "Scanning...";
+        scanStatus.style.display = 'block';
+
+        canvas.width = video.videoWidth;
+        canvas.height = video.videoHeight;
+        canvas.getContext('2d').drawImage(video, 0, 0);
+        const image_data = canvas.toDataURL('image/jpeg');
+
+        try {
+            // Get IDs of students in review queue to skip auto-marking them
+            const skipIds = reviewQueue.map(s => s.student_id);
+
+            const response = await fetch("{{ url_for('teacher.scan_faces_batch') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    image: image_data,
+                    skip_student_ids: skipIds  // Don't auto-mark students pending review
+                })
+            });
+
+            const result = await response.json();
+
+            scanStatus.style.display = 'none';
+
+            if (result.success) {
+                // Handle auto-marked students (HIGH confidence)
+                if (result.auto_marked && result.auto_marked.length > 0) {
+                    scanOverlay.style.borderColor = "var(--success-color)";
+                    setTimeout(() => scanOverlay.style.borderColor = "transparent", 1000);
+
+                    for (const student of result.auto_marked) {
+                        const radioBtn = document.getElementById(`p-${student.student_id}`);
+                        if (radioBtn && !radioBtn.checked) {
+                            radioBtn.checked = true;
+
+                            // Highlight the student row
+                            const studentRow = document.getElementById(`student-${student.student_id}`);
+                            if (studentRow) {
+                                studentRow.classList.add('bg-success-subtle');
+                                setTimeout(() => studentRow.classList.remove('bg-success-subtle'), 2000);
+                            }
+                        }
+                    }
+
+                    updateCount();
+                    showToast(`✓ ${result.auto_marked.length} student(s) marked`, "bg-success");
+                }
+
+                // Handle review pending students (MEDIUM confidence)
+                if (result.needs_review && result.needs_review.length > 0) {
+                    addToReviewQueue(result.needs_review);
+                }
+
+                // Show stats badge
+                if (result.stats) {
+                    const statsText = `Detected: ${result.stats.total_detected} | Matched: ${result.stats.matched} | Review: ${result.stats.pending_review}`;
+                    console.log(statsText);
+                }
+
+            } else {
+                if (!isAuto) {
+                    showToast(result.message || "No faces detected", "bg-warning");
+                }
+            }
+        } catch (err) {
+            console.error("Scan error:", err);
+            scanStatus.style.display = 'none';
+            if (!isAuto) showToast("Scan failed", "bg-danger");
+        } finally {
+            isScanning = false;
+            setTimeout(() => scanOverlay.style.borderColor = "transparent", 500);
+        }
+    }
+
+    // Add students to review queue
+    function addToReviewQueue(students) {
+        for (const student of students) {
+            // Avoid duplicates
+            if (!reviewQueue.find(s => s.student_id === student.student_id)) {
+                reviewQueue.push(student);
+            }
+        }
+
+        if (reviewQueue.length > 0) {
+            updateReviewModal();
+            updateReviewBadge();  // Update badge count
+            showToast(`⚠️ ${reviewQueue.length} student(s) need review`, "bg-warning");
+        }
+    }
+
+    // Update review modal content
+    function updateReviewModal() {
+        const reviewList = document.getElementById('reviewList');
+        reviewList.innerHTML = '';
+
+        for (const student of reviewQueue) {
+            const item = document.createElement('div');
+            item.className = 'list-group-item d-flex justify-content-between align-items-center';
+            item.innerHTML = `
+                <div>
+                    <strong>${student.name}</strong>
+                    <br><small class="text-muted">${student.roll_number} | Confidence: ${Math.round(student.confidence * 100)}%</small>
+                </div>
+                <div class="btn-group">
+                    <button class="btn btn-sm btn-success" onclick="confirmStudent(${student.student_id}, '${student.name}')">
+                        <i class="bi bi-check"></i> Confirm
+                    </button>
+                    <button class="btn btn-sm btn-danger" onclick="rejectStudent(${student.student_id})">
+                        <i class="bi bi-x"></i> Reject
+                    </button>
+                </div>
+            `;
+            reviewList.appendChild(item);
+        }
+    }
+
+    // Confirm a pending student
+    async function confirmStudent(studentId, studentName) {
+        try {
+            await fetch("{{ url_for('teacher.confirm_review') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    student_id: studentId,
+                    action: 'confirm'
+                })
+            });
+
+            // Update UI
+            const radioBtn = document.getElementById(`p-${studentId}`);
+            if (radioBtn) radioBtn.checked = true;
+            updateCount();
+
+            // Remove from queue
+            reviewQueue = reviewQueue.filter(s => s.student_id !== studentId);
+            updateReviewModal();
+            updateReviewBadge();  // Update badge count
+
+            showToast(`✓ ${studentName} confirmed`, "bg-success");
+
+            if (reviewQueue.length === 0) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('reviewModal'));
+                if (modal) modal.hide();
+            }
+        } catch (err) {
+            showToast("Failed to confirm", "bg-danger");
+        }
+    }
+
+    // Reject a pending student
+    async function rejectStudent(studentId) {
+        try {
+            await fetch("{{ url_for('teacher.confirm_review') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    student_id: studentId,
+                    action: 'reject'
+                })
+            });
+
+            // Remove from queue only
+            reviewQueue = reviewQueue.filter(s => s.student_id !== studentId);
+            updateReviewModal();
+            updateReviewBadge();  // Update badge count
+
+            if (reviewQueue.length === 0) {
+                const modal = bootstrap.Modal.getInstance(document.getElementById('reviewModal'));
+                if (modal) modal.hide();
+            }
+        } catch (err) {
+            showToast("Failed to reject", "bg-danger");
+        }
+    }
+
+    // Update review badge count
+    function updateReviewBadge() {
+        const reviewBadge = document.getElementById('reviewBadge');
+        if (reviewBadge) {
+            if (reviewQueue.length > 0) {
+                reviewBadge.textContent = reviewQueue.length;
+                reviewBadge.style.display = 'inline';
+            } else {
+                reviewBadge.style.display = 'none';
+            }
+        }
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target.classList.contains('attendance-radio')) {
+            updateStatus(e.target.dataset.studentId, e.target.dataset.status);
+        }
+    });
+
+    // Manual Status Update
+    async function updateStatus(studentId, status) {
+        try {
+            await fetch("{{ url_for('teacher.mark_attendance') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    student_id: studentId,
+                    status: status
+                })
+            });
+            updateCount();
+        } catch (err) {
+            showToast("Failed to update status", "bg-danger");
+        }
+    }
+
+    // Batch Update
+    async function markAll(status) {
+        if (!confirm(`Mark all students as ${status}?`)) return;
+
+        const updates = [];
+        document.querySelectorAll('.student-item').forEach(el => {
+            const id = el.getAttribute('data-id');
+            updates.push({ student_id: id, status: status });
+            // Update UI immediately
+            const radioId = (status === 'Present' ? 'p-' : 'a-') + id;
+            const radio = document.getElementById(radioId);
+            if (radio) radio.checked = true;
+        });
+
+        try {
+            await fetch("{{ url_for('teacher.update_attendance_batch') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    session_id: sessionId,
+                    updates: updates
+                })
+            });
+            updateCount();
+            showToast(`All marked ${status}`, "bg-success");
+        } catch (err) {
+            showToast("Batch update failed", "bg-danger");
+        }
+    }
+
+    // Open review modal
+    function openReviewModal() {
+        if (reviewQueue.length > 0) {
+            updateReviewModal();
+            const modal = new bootstrap.Modal(document.getElementById('reviewModal'));
+            modal.show();
+        } else {
+            showToast("No students pending review", "bg-info");
+        }
+    }
+
+    // Utils
+    function updateCount() {
+        const present = document.querySelectorAll('input[id^="p-"]:checked').length;
+        document.getElementById('presentCount').textContent = `${present} Present`;
+    }
+
+    function showToast(msg, bgClass) {
+        const toastEl = document.getElementById('scanToast');
+        toastEl.className = `toast align-items-center text-white border-0 ${bgClass}`;
+        document.getElementById('toastMessage').textContent = msg;
+        const toast = new bootstrap.Toast(toastEl);
+        toast.show();
+    }
+
+    function togglePause() {
+        isPaused = !isPaused;
+        const btn = document.getElementById('pauseBtn');
+        if (isPaused) {
+            btn.innerHTML = '<i class="bi bi-play-circle"></i> Resume';
+            btn.classList.replace('btn-outline-warning', 'btn-outline-success');
+            connectionStatus.textContent = "Paused";
+            connectionStatus.className = "text-warning";
+        } else {
+            btn.innerHTML = '<i class="bi bi-pause-circle"></i> Pause';
+            btn.classList.replace('btn-outline-success', 'btn-outline-warning');
+            connectionStatus.textContent = "Live";
+            connectionStatus.className = "text-success";
+        }
+    }
+
+    async function endSession() {
+        if (!confirm("End this session and return to dashboard?")) return;
+
+        try {
+            const response = await fetch(`/teacher/session/{{ session.id }}/control`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'end' })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                window.location.href = "{{ url_for('teacher.dashboard') }}";
+            } else {
+                alert('Error ending session: ' + (result.message || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Error: ' + error);
+        }
+    }
+
+    // Timer
+    let seconds = 0;
+    setInterval(() => {
+        if (!isPaused) {
+            seconds++;
+            const m = Math.floor(seconds / 60).toString().padStart(2, '0');
+            const s = (seconds % 60).toString().padStart(2, '0');
+            document.getElementById('sessionTimer').textContent = `${m}:${s}`;
+        }
+    }, 1000);
+
+    // Init
+    startCamera();
+    updateCount();
+</script>
+{% endblock %}

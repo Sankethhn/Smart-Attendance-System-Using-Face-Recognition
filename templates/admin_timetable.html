@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-4">
+    <h2><i class="bi bi-calendar3"></i> Class Timetable</h2>
+    <a href="{{ url_for('admin.subjects_page') }}" class="btn btn-outline-primary">
+        <i class="bi bi-book"></i> Manage Subjects
+    </a>
+</div>
+
+{% if not subjects %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle"></i>
+    No subjects found. <a href="{{ url_for('admin.subjects_page') }}">Add subjects</a> first to build the timetable.
+</div>
+{% else %}
+
+<div class="card shadow-sm mb-4">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered mb-0" id="timetableGrid">
+                <thead class="table-dark">
+                    <tr>
+                        <th style="width: 100px;">Time</th>
+                        {% for day in days %}
+                        <th class="text-center">{{ day[:3] }}</th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for slot in time_slots %}
+                    <tr class="{% if slot.is_break %}table-warning{% endif %}">
+                        <td class="small">
+                            <strong>{{ slot.label }}</strong><br>
+                            <span class="text-muted">{{ slot.start_time.strftime('%I:%M') }}-{{
+                                slot.end_time.strftime('%I:%M') }}</span>
+                        </td>
+                        {% for day_idx in range(6) %}
+                        <td class="text-center align-middle timetable-cell" data-day="{{ day_idx }}"
+                            data-slot="{{ slot.id }}" {% if slot.is_break %}style="background-color: #fff3cd;" {% endif
+                            %}>
+                            {% if slot.is_break %}
+                            <small class="text-muted">{{ 'Tea' if 'Tea' in slot.label else 'Lunch' }}</small>
+                            {% else %}
+                            {% set entry = timetable[day_idx]['slots'][slot.id] %}
+                            {% if entry %}
+                            <div class="entry-card bg-primary text-white rounded p-1"
+                                onclick="editEntry({{ day_idx }}, {{ slot.id }})">
+                                <strong>{{ entry.subject.short_name }}</strong><br>
+                                <small>{{ entry.teacher.username }}</small>
+                            </div>
+                            {% else %}
+                            <button class="btn btn-sm btn-outline-secondary"
+                                onclick="openAddModal({{ day_idx }}, {{ slot.id }})">
+                                <i class="bi bi-plus"></i>
+                            </button>
+                            {% endif %}
+                            {% endif %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Add/Edit Entry Modal -->
+<div class="modal fade" id="entryModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="entryModalTitle">Add Class</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="entryForm">
+                    <input type="hidden" id="entryDay">
+                    <input type="hidden" id="entrySlot">
+
+                    <div class="mb-3">
+                        <label class="form-label">Subject</label>
+                        <select class="form-select" id="entrySubject" required>
+                            <option value="">-- Select Subject --</option>
+                            {% for subject in subjects %}
+                            <option value="{{ subject.id }}">{{ subject.short_name }} - {{ subject.full_name }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Teacher</label>
+                        <select class="form-select" id="entryTeacher" required>
+                            <option value="">-- Select Teacher --</option>
+                            {% for teacher in teachers %}
+                            <option value="{{ teacher.id }}">{{ teacher.username }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Room Number</label>
+                                <input type="text" class="form-control" id="entryRoom" placeholder="e.g. 427">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="mb-3">
+                                <label class="form-label">Section</label>
+                                <input type="text" class="form-control" id="entrySection" placeholder="e.g. 5th Sem AI">
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer justify-content-between">
+                <button type="button" class="btn btn-danger" id="deleteEntryBtn" style="display:none;"
+                    onclick="deleteEntry()">
+                    <i class="bi bi-trash"></i> Remove
+                </button>
+                <div>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="button" class="btn btn-primary" onclick="saveEntry()">
+                        <i class="bi bi-check"></i> Save
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+    let currentDay = null;
+    let currentSlot = null;
+
+    function openAddModal(day, slot) {
+        currentDay = day;
+        currentSlot = slot;
+
+        document.getElementById('entryDay').value = day;
+        document.getElementById('entrySlot').value = slot;
+        document.getElementById('entrySubject').value = '';
+        document.getElementById('entryTeacher').value = '';
+        document.getElementById('entryRoom').value = '';
+        document.getElementById('entrySection').value = '';
+
+        document.getElementById('entryModalTitle').textContent = 'Add Class';
+        document.getElementById('deleteEntryBtn').style.display = 'none';
+
+        new bootstrap.Modal(document.getElementById('entryModal')).show();
+    }
+
+    function editEntry(day, slot) {
+        currentDay = day;
+        currentSlot = slot;
+
+        // Fetch current entry data (simplified - in production, fetch from API)
+        document.getElementById('entryDay').value = day;
+        document.getElementById('entrySlot').value = slot;
+
+        document.getElementById('entryModalTitle').textContent = 'Edit Class';
+        document.getElementById('deleteEntryBtn').style.display = 'block';
+
+        new bootstrap.Modal(document.getElementById('entryModal')).show();
+    }
+
+    async function saveEntry() {
+        const day = parseInt(document.getElementById('entryDay').value);
+        const slot = parseInt(document.getElementById('entrySlot').value);
+        const subjectId = document.getElementById('entrySubject').value;
+        const teacherId = document.getElementById('entryTeacher').value;
+        const room = document.getElementById('entryRoom').value;
+        const section = document.getElementById('entrySection').value;
+
+        if (!subjectId || !teacherId) {
+            alert('Subject and Teacher are required');
+            return;
+        }
+
+        try {
+            const response = await fetch('/admin/timetable/entry', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    day_of_week: day,
+                    time_slot_id: slot,
+                    subject_id: parseInt(subjectId),
+                    teacher_id: parseInt(teacherId),
+                    room_number: room,
+                    section_name: section
+                })
+            });
+
+            const result = await response.json();
+            if (result.success) {
+                location.reload();
+            } else {
+                alert(result.message);
+            }
+        } catch (e) {
+            alert('Error: ' + e);
+        }
+    }
+
+    async function deleteEntry() {
+        if (!confirm('Remove this class from timetable?')) return;
+
+        try {
+            const response = await fetch(`/admin/timetable/entry/${currentDay}/${currentSlot}`, {
+                method: 'DELETE'
+            });
+
+            const result = await response.json();
+            if (result.success) {
+                location.reload();
+            } else {
+                alert(result.message);
+            }
+        } catch (e) {
+            alert('Error: ' + e);
+        }
+    }
+</script>
+
+<style>
+    .timetable-cell {
+        min-width: 80px;
+        cursor: pointer;
+        transition: background-color 0.2s;
+    }
+
+    .timetable-cell:hover {
+        background-color: #f0f0f0;
+    }
+
+    .entry-card {
+        cursor: pointer;
+        font-size: 0.85rem;
+    }
+
+    .entry-card:hover {
+        opacity: 0.9;
+    }
+</style>
+{% endblock %}
