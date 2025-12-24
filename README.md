@@ -75,6 +75,5 @@ Smart-Attendance-System-Using-Face-Recognition/
 │   ├── edge_inference.py      # Main AI Pipeline
 │   ├── vector_store.py        # FAISS Vector Search
 │   └── preprocessing.py       # Detection & Alignment
-├── PROJECT_REPORT.md          # 📘 Full Architecture Guide
-└── ML_PIPELINE_DOCUMENTATION.md # 📙 Technical AI Deep-Dive
+
 ```
